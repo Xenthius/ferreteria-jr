@@ -720,6 +720,7 @@ const ICONS={
   eyeoff:'<path d="M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.5 7.6A16.6 16.6 0 0 0 2 12s3.6 6 10 6c1.5 0 2.8-.3 4-.8M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   users:'<circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
   gift:'<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8.5h14V12M12 8v12.5M12 8S10.5 3.5 8 4.2 7.8 8 12 8zM12 8s1.5-4.5 4-3.8.2 3.8-4 3.8z"/>',
+  doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'
 };
 function ic(n,sz){sz=sz||18;return '<svg class="ic" viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[n]||'')+'</svg>'}
@@ -1077,12 +1078,12 @@ function filteredSales(){
 /* ================= Render principal ================= */
 function overdueCount(){const t=ymd(new Date());return S.settlements.filter(x=>x.status==='pending'&&x.expected<=t).length}
 const NAV=[
-  ['Vender',[['panel','Panel','panel'],['ventas','Ventas','cart'],['caja','Caja','wallet'],['liquidaciones','Liquidaciones','bank']]],
+  ['Vender',[['panel','Panel','panel'],['ventas','Ventas','cart'],['presupuestos','Presupuestos','doc'],['caja','Caja','wallet'],['liquidaciones','Liquidaciones','bank']]],
   ['Stock',[['inventario','Inventario','box'],['combos','Combos','gift'],['faltantes','Faltantes','alert'],['movimientos','Movimientos','swap']]],
   ['Configuración',[['categorias','Categorías','tag'],['proveedores','Proveedores','truck'],['pagos','Formas de pago','card'],['ajustes','Ajustes','sliders']]],
   ['Administración',[['usuarios','Usuarios y ferreterías','users']],'admin']
 ];
-const TITLES={panel:'Panel',ventas:'Ventas',caja:'Caja',liquidaciones:'Liquidaciones y cobros',inventario:'Inventario',faltantes:'Lista de faltantes',combos:'Combos',movimientos:'Movimientos de stock',categorias:'Categorías',proveedores:'Proveedores',pagos:'Formas de pago',ajustes:'Ajustes y respaldo',usuarios:'Usuarios y ferreterías'};
+const TITLES={panel:'Panel',ventas:'Ventas',presupuestos:'Presupuestos',caja:'Caja',liquidaciones:'Liquidaciones y cobros',inventario:'Inventario',faltantes:'Lista de faltantes',combos:'Combos',movimientos:'Movimientos de stock',categorias:'Categorías',proveedores:'Proveedores',pagos:'Formas de pago',ajustes:'Ajustes y respaldo',usuarios:'Usuarios y ferreterías'};
 function adminTitle(){return ME.admin?'Usuarios y ferreterías':'Mis ferreterías y equipo'}
 function render(){
   if(!ready)return;
@@ -1103,11 +1104,12 @@ function render(){
     if(t[0]==='caja'&&currentSession())extra='<span class="dot" title="Caja abierta"></span>';
     return '<button class="ni'+(ui.tab===t[0]?' on':'')+'" data-act="nav" data-tab="'+t[0]+'">'+ic(t[2],19)+'<span>'+t[1]+'</span>'+extra+'</button>';
   }).join('')).join('');
-  const fn={panel:viewPanel,ventas:viewVentas,caja:viewCaja,liquidaciones:viewLiquidaciones,inventario:viewInventario,faltantes:viewFaltantes,movimientos:viewMovimientos,categorias:viewCategorias,proveedores:viewProveedores,pagos:viewPagos,ajustes:viewAjustes,usuarios:viewAdmin,combos:viewCombos}[ui.tab];
+  const fn={panel:viewPanel,ventas:viewVentas,caja:viewCaja,liquidaciones:viewLiquidaciones,inventario:viewInventario,faltantes:viewFaltantes,movimientos:viewMovimientos,categorias:viewCategorias,proveedores:viewProveedores,pagos:viewPagos,ajustes:viewAjustes,usuarios:viewAdmin,combos:viewCombos,presupuestos:viewPresupuestos}[ui.tab];
   $('#view').innerHTML=fn();
   if(ui.tab==='inventario') renderInvRows();
   if(ui.tab==='movimientos') renderMovRows();
   if(ui.tab==='ventas') renderSalesRows();
+  if(ui.tab==='presupuestos') renderQRows();
 }
 
 /* ---------- Panel ---------- */
@@ -1526,10 +1528,10 @@ async function posConfirm(){
   if(short.length&&!confirm('No alcanza el stock de: '+short.map(i=>prod(i.pid).name).join(', ')+'.\n¿Vender igual? El stock quedará en 0.'))return;
   posBusy=true;
   const btn=$('[data-act="pos-confirm"]');if(btn){btn.disabled=true;btn.dataset.lbl=btn.textContent;btn.textContent='Guardando…'}
-  let sale=null;
+  let sale=null;const fromQ=cart.fromQuote;
   try{sale=await createSale(cart)}finally{posBusy=false}
   if(!sale){const b=$('[data-act="pos-confirm"]');if(b){b.disabled=false;b.textContent=b.dataset.lbl||'Cobrar'}return}
-  cart=null;closeModal();render();
+  cart=null;closeModal();if(fromQ)qMarkSold(fromQ,sale.number);render();
   toast('Venta #'+sale.number+' registrada · '+fm(sale.total));
 }
 /* ---------- Caja ---------- */
@@ -1914,6 +1916,7 @@ function viewAjustes(){
   return '<div class="title">Ajustes</div>'+
   '<div class="card"><div class="h3">Tu cuenta</div><p class="muted small" style="margin-top:0">Ingresaste como <b>'+esc(USER?USER.email:'')+'</b>. Los datos están en la nube y son los mismos en todos los dispositivos donde ingresen con su usuario.</p>'+
   '<div class="row"><button class="btn" data-act="logout">'+ic('lock',16)+'Salir</button></div></div><div class="spacer"></div>'+
+  coCard()+
   '<div class="card"><div class="h3">Excel / CSV de productos</div><p class="muted small" style="margin-top:0">Importá una lista de productos o exportá el inventario para abrirlo en Excel. Columnas: <code>codigo, nombre, categoria, proveedor, marca, ubicacion, unidad, stock, minimo, ideal, costo, precio, activo</code>. Solo <b>nombre</b> es obligatorio. Si el código ya existe, se actualiza el producto.</p>'+
   '<div class="row"><button class="btn" data-act="import-csv">'+ic('upload',16)+'Importar CSV</button><button class="btn" data-act="export-csv">'+ic('download',16)+'Exportar inventario (CSV)</button><button class="btn ghost" data-act="template-csv">Descargar plantilla</button></div></div><div class="spacer"></div>'+
   (DELMODE&&STORES.length>1?'<div class="card"><div class="h3">Eliminar esta ferretería</div><p class="muted small" style="margin-top:0">Borra para siempre “'+esc(storeName())+'” con todo su inventario, ventas y caja.'+(DELMODE==='key'?' Pide la clave maestra.':'')+'</p><div class="row"><button class="btn danger" data-act="store-del" data-id="'+esc(STORE)+'">Eliminar ferretería…</button></div></div><div class="spacer"></div>':'')+
@@ -2465,7 +2468,7 @@ async function importCSV(text){
 async function exportJSON(){
   const stamp=ymd(new Date());
   const slug=norm(storeName()).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'ferreteria';
-  download('respaldo-'+slug+'-'+stamp+'.json',JSON.stringify(Object.assign({exportedAt:new Date().toISOString(),store:{id:STORE,name:storeName()}},S)),'application/json');
+  download('respaldo-'+slug+'-'+stamp+'.json',JSON.stringify(Object.assign({exportedAt:new Date().toISOString(),store:{id:STORE,name:storeName()}},S,{presupuestos:qAll(),negocio:company()})),'application/json');
   // deja registrado cuándo fue la última copia (para el recordatorio al salir)
   try{
     const r=await sbClient().rpc('mark_backup');
@@ -2634,6 +2637,300 @@ document.addEventListener('keydown',e=>{
     const first=$('#posRes .rrow');if(first)posAdd(first.getAttribute('data-id'));
   }
 });
+
+/* ================= Presupuestos ================= */
+/* Se guardan en este navegador, separados por ferretería (igual que la lista de ferreterías ocultas). */
+const QK='fjr-presup:',QNK='fjr-presup-n:',CK='fjr-negocio:';
+const DEF_LEGEND='Los precios incluyen IVA\nSujeto a variación sin previo aviso\nArtículos sujetos a verificación de stock al momento de confirmación';
+const nf2=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function lsTry(k,v){try{localStorage.setItem(k,v);return true}catch(e){toast('No se pudo guardar en este navegador (¿sin espacio?)','err');return false}}
+function qAll(){try{const a=JSON.parse(lsGet(QK+STORE)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function qWrite(a){return lsTry(QK+STORE,JSON.stringify(a))}
+function qGet(id){return qAll().find(x=>x.id===id)}
+function qNum(q){return 'N° '+String(q.number).padStart(6,'0')}
+function company(){
+  let c={};try{c=JSON.parse(lsGet(CK+STORE)||'{}')||{}}catch(e){}
+  return Object.assign({razon:'',cuit:'',iva:'',iibb:'',inicio:'',addr:'',loc:'',cp:'',prov:'',tel:'',mail:'',logo:'',days:7},c,{name:c.name||storeName(),legend:c.legend!=null&&c.legend!==''?c.legend:DEF_LEGEND});
+}
+function qItemTotal(it){return round2(it.qty*it.price*(1-(it.disc||0)/100))}
+function qTotals(q){
+  const sub=round2(q.items.reduce((a,i)=>a+qItemTotal(i),0));
+  const pct=Math.min(Math.max(q.bonif||0,0),100);
+  const bon=round2(sub*pct/100);
+  return {sub,pct,bon,total:round2(sub-bon)};
+}
+function qDue(q){const d=new Date(q.date+'T00:00:00');d.setDate(d.getDate()+(q.days||0));return ymd(d)}
+function qState(q){
+  if(q.status==='void')return 'void';
+  if(q.status==='sold')return 'sold';
+  return qDue(q)<ymd(new Date())?'expired':'pending';
+}
+const Q_ST={pending:['pending','Vigente'],expired:['out','Vencido'],sold:['ok','Pasado a venta'],void:['void','Anulado']};
+
+/* ---------- Lista ---------- */
+function viewPresupuestos(){
+  return '<div class="gh pagehead"><div class="title" style="margin:0">Presupuestos</div><div class="row"><button class="btn" data-qa="co">'+ic('sliders',16)+'Datos del negocio y logo</button><button class="btn primary" data-qa="new">'+ic('plus',16)+'Nuevo presupuesto</button></div></div>'+
+  '<div class="filters noprint" style="grid-template-columns:2fr 1fr"><div class="search">'+ic('search',18)+'<input id="qfq" placeholder="Buscar por cliente o número…" value="'+esc(ui.qfq||'')+'"></div>'+
+  '<select id="qfs"><option value="">Todos</option>'+Object.keys(Q_ST).map(k=>'<option value="'+k+'"'+(ui.qfs===k?' selected':'')+'>'+Q_ST[k][1]+'</option>').join('')+'</select></div>'+
+  '<div id="qBox"></div>';
+}
+function renderQRows(){
+  const box=$('#qBox');if(!box)return;
+  const q=norm(ui.qfq||'');
+  const all=qAll().sort((a,b)=>b.number-a.number);
+  const list=all.filter(x=>(!ui.qfs||qState(x)===ui.qfs)&&(!q||norm(x.cname+' '+qNum(x)+' '+x.number).indexOf(q)>-1));
+  if(!all.length){box.innerHTML='<div class="card empty"><h3>Todavía no hay presupuestos</h3><div>Creá el primero con “Nuevo presupuesto”. Antes, cargá el logo y los datos fiscales en “Datos del negocio y logo”.</div></div>';return}
+  if(!list.length){box.innerHTML='<div class="card empty"><h3>No hay presupuestos con ese filtro</h3></div>';return}
+  box.innerHTML='<div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Nro.</th><th>Fecha</th><th>Cliente</th><th>Vence</th><th>Estado</th><th class="num">Total</th><th></th></tr></thead><tbody>'+
+  list.slice(0,300).map(x=>{const st=Q_ST[qState(x)];
+    return '<tr><td data-label="Nro." class="keep"><b>'+String(x.number).padStart(6,'0')+'</b></td><td data-label="Fecha">'+fday(x.date)+'</td><td data-label="Cliente">'+esc(x.cname||'Consumidor final')+'</td><td data-label="Vence">'+fday(qDue(x))+'</td>'+
+    '<td data-label="Estado"><span class="badge '+st[0]+'">'+st[1]+'</span></td><td data-label="Total" class="num"><b>'+fm(qTotals(x).total)+'</b></td>'+
+    '<td class="keep"><div class="acts"><button class="btn sm" data-qa="view" data-id="'+esc(x.id)+'">Ver</button></div></td></tr>'}).join('')+'</tbody></table></div>';
+}
+
+/* ---------- Documento imprimible ---------- */
+function qDocHtml(q){
+  const c=company(),t=qTotals(q);
+  const place=[c.loc,c.cp?'CP '+c.cp:'',c.prov].filter(Boolean).join(' · ');
+  const left=[c.razon&&c.razon!==c.name?'<div>'+esc(c.razon)+'</div>':'',c.cuit?'<div><b>CUIT:</b> '+esc(c.cuit)+'</div>':'',c.iva?'<div><b>Condición frente al IVA:</b> '+esc(c.iva)+'</div>':'',c.iibb?'<div><b>Ing. Brutos:</b> '+esc(c.iibb)+'</div>':'',c.inicio?'<div><b>Inicio de actividades:</b> '+esc(c.inicio)+'</div>':'',
+    c.addr?'<div><b>Domicilio:</b> '+esc(c.addr)+'</div>':'',place?'<div>'+esc(place)+'</div>':'',c.tel?'<div><b>Tel.:</b> '+esc(c.tel)+'</div>':'',c.mail?'<div>'+esc(c.mail)+'</div>':''].join('');
+  const cl=[q.caddr?'<div><b>Domicilio:</b> '+esc(q.caddr)+'</div>':'',[q.cloc,q.cprov].filter(Boolean).length?'<div><b>Localidad:</b> '+esc([q.cloc,q.cprov].filter(Boolean).join(', '))+'</div>':'',q.cphone?'<div><b>Tel.:</b> '+esc(q.cphone)+'</div>':''].join('');
+  const rows=q.items.map((it,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(it.sku||'')+'</td><td>'+esc(it.name)+'</td><td class="r">'+fq(it.qty)+'</td><td class="r">'+nf2.format(it.price)+'</td><td class="r">'+(it.disc?fq(it.disc)+'%':'')+'</td><td class="r">'+nf2.format(qItemTotal(it))+'</td></tr>').join('');
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Presupuesto '+String(q.number).padStart(6,'0')+' · '+esc(c.name)+'</title><style>'+
+  '@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font:12.5px/1.45 Arial,Helvetica,sans-serif;color:#111;background:#fff;padding:6px}'+
+  '.top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.brand{flex:1;min-width:0}.brand img{max-height:78px;max-width:260px;display:block;margin-bottom:8px}'+
+  '.brand .nm{font-size:22px;font-weight:700;margin-bottom:6px}.brand div{font-size:12px}.doc{text-align:right;min-width:200px}.doc h1{margin:0 0 8px;font-size:26px}.doc div{font-size:13px}'+
+  '.cli{margin:18px 0 12px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;display:grid;grid-template-columns:1fr 1fr;gap:2px 20px}.cli .nm{grid-column:1/-1;font-size:14px;margin-bottom:3px}'+
+  'table{width:100%;border-collapse:collapse}th{background:#eee;text-align:left;padding:6px;border-top:1.5px solid #333;border-bottom:1.5px solid #333;font-size:11.5px}td{padding:5px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top}.r{text-align:right;white-space:nowrap}th.r{text-align:right}'+
+  'tr{break-inside:avoid}.bot{display:flex;justify-content:space-between;gap:20px;margin-top:14px;break-inside:avoid}.leg{flex:1;font-size:11.5px;color:#333;white-space:pre-line}.tot{min-width:250px}.tot div{display:flex;justify-content:space-between;padding:3px 0}'+
+  '.tot .g{border-top:1.5px solid #333;margin-top:4px;padding-top:6px;font-size:17px;font-weight:700}.obs{margin-top:16px;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;white-space:pre-line;break-inside:avoid}.foot{margin-top:14px;font-size:10.5px;color:#666}'+
+  '</style></head><body><div class="top"><div class="brand">'+(c.logo?'<img src="'+c.logo+'" alt="">':'<div class="nm">'+esc(c.name)+'</div>')+(c.logo?'<div style="font-weight:700;font-size:14px;margin-bottom:3px">'+esc(c.name)+'</div>':'')+left+'</div>'+
+  '<div class="doc"><h1>Presupuesto</h1><div><b>Nro.:</b> '+String(q.number).padStart(6,'0')+'</div><div><b>Fecha:</b> '+fday(q.date)+'</div><div><b>Venc.:</b> '+fday(qDue(q))+'</div></div></div>'+
+  '<div class="cli"><div class="nm"><b>Cliente:</b> '+esc(q.cname||'Consumidor final')+(q.cdoc?' · '+esc(q.cdoc):'')+'</div>'+cl+(q.pay?'<div><b>Condiciones de pago:</b> '+esc(q.pay)+'</div>':'')+(q.delay?'<div><b>Demora/entrega:</b> '+esc(q.delay)+'</div>':'')+'</div>'+
+  '<table><thead><tr><th>It.</th><th>Código</th><th>Producto</th><th class="r">Cantidad</th><th class="r">Precio</th><th class="r">Desc.</th><th class="r">Importe</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+  '<div class="bot"><div class="leg">'+esc(c.legend)+'</div><div class="tot"><div><span>Subtotal:</span><span>'+nf2.format(t.sub)+'</span></div>'+(t.pct?'<div><span>Bonif. '+fq(t.pct)+'%:</span><span>− '+nf2.format(t.bon)+'</span></div>':'')+'<div class="g"><span>TOTAL:</span><span>$ '+nf2.format(t.total)+'</span></div></div></div>'+
+  (q.note?'<div class="obs"><b>Observaciones:</b>\n'+esc(q.note)+'</div>':'')+'<div class="foot">Documento no válido como factura · Emitido el '+fday(ymd(new Date()))+'</div></body></html>';
+}
+
+/* ---------- Ver / compartir ---------- */
+function qView(id){
+  const q=qGet(id);if(!q)return;
+  const st=qState(q),sb=Q_ST[st],canSell=can('sell');
+  openSheet('Presupuesto '+qNum(q),
+    '<div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="badge '+sb[0]+'">'+sb[1]+(q.saleNumber?' (venta #'+esc(q.saleNumber)+')':'')+'</span>'+
+    '<div class="row"><button class="btn primary" data-qa="print" data-id="'+esc(id)+'">'+ic('print',16)+'Imprimir / guardar PDF</button>'+
+    '<button class="btn" data-qa="wa" data-id="'+esc(id)+'">'+ic('chat',16)+'WhatsApp</button><button class="btn" data-qa="copy" data-id="'+esc(id)+'">Copiar texto</button></div></div>'+
+    '<iframe id="qFrame" title="Vista previa" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>'+
+    (canSell?'<div class="row" style="margin-top:12px;justify-content:flex-end">'+(st==='pending'||st==='expired'?'<button class="btn" data-qa="edit" data-id="'+esc(id)+'">'+ic('edit',16)+'Editar</button>':'')+
+      '<button class="btn" data-qa="dup" data-id="'+esc(id)+'">Duplicar</button>'+
+      (st!=='void'&&st!=='sold'?'<button class="btn danger" data-qa="void" data-id="'+esc(id)+'">Anular</button><button class="btn primary" data-qa="sell" data-id="'+esc(id)+'">'+ic('cart',16)+'Pasar a venta</button>':'')+'</div>':''));
+  $('#qFrame').srcdoc=qDocHtml(q);
+}
+function qPrint(id){
+  const q=qGet(id);if(!q)return;
+  let f=$('#qFrame');
+  if(!f){f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);f.onload=()=>{try{f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),60000)};f.srcdoc=qDocHtml(q);return}
+  try{f.contentWindow.focus();f.contentWindow.print()}catch(e){
+    const w=window.open('','_blank');if(!w){toast('El navegador bloqueó la ventana de impresión','err');return}
+    w.document.write(qDocHtml(q));w.document.close();setTimeout(()=>w.print(),400);
+  }
+}
+function qText(q){
+  const c=company(),t=qTotals(q);
+  return '*'+c.name+'* · Presupuesto '+qNum(q)+'\nFecha: '+fday(q.date)+' · Válido hasta: '+fday(qDue(q))+(q.cname?'\nCliente: '+q.cname:'')+'\n\n'+
+    q.items.map(i=>'• '+i.name+' ×'+fq(i.qty)+' — '+fm(qItemTotal(i))).join('\n')+'\n\n'+(t.pct?'Subtotal: '+fm(t.sub)+'\nBonificación '+fq(t.pct)+'%: −'+fm(t.bon)+'\n':'')+'*TOTAL: '+fm(t.total)+'*\n\n'+c.legend;
+}
+function qWa(id){
+  const q=qGet(id);if(!q)return;
+  const n=q.cphone?waNum(q.cphone):'';
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent(qText(q)),'_blank','noopener');
+}
+function qSetStatus(id,status,extra){
+  const a=qAll(),q=a.find(x=>x.id===id);if(!q)return false;
+  q.status=status;Object.assign(q,extra||{});return qWrite(a);
+}
+function qVoid(id){
+  const q=qGet(id);if(!q||!confirm('¿Anular el presupuesto '+qNum(q)+'?'))return;
+  if(qSetStatus(id,'void')){toast('Presupuesto anulado');qView(id);render()}
+}
+function qDup(id){const q=qGet(id);if(!q)return;const n=JSON.parse(JSON.stringify(q));n.id=null;n.number=null;n.status='pending';n.date=ymd(new Date());delete n.saleNumber;qEdit(n)}
+function qToSale(id){
+  if(!can('sell')){toast('Tu rol no permite vender','err');return}
+  const q=qGet(id);if(!q)return;
+  const miss=[],items=[];let changed=0;
+  q.items.forEach(it=>{const p=prod(it.pid);if(!p){miss.push(it.name);return}
+    if(Math.abs((p.price||0)-it.price)>0.009)changed++;
+    items.push({pid:p.id,qty:it.qty,price:round2(it.price*(1-(it.disc||0)/100)),loose:false})});
+  if(!items.length){toast('Ninguno de los productos existe ya en el inventario','err');return}
+  if(miss.length&&!confirm('Estos productos ya no existen y no se cargan en la venta:\n'+miss.join('\n')+'\n\n¿Seguir igual?'))return;
+  const go=()=>{
+    openPOS();cart.items=items;cart.customer=q.cname||'';cart.note='Presupuesto '+qNum(q);cart.fromQuote=q.id;
+    cart.discount=round2(cartTotals().sub*(q.bonif||0)/100);
+    const ci=$('[data-pos="customer"]'),ni=$('[data-pos="note"]'),di=$('[data-pos="discount"]');
+    if(ci)ci.value=cart.customer;if(ni)ni.value=cart.note;if(di)di.value=cart.discount?inNum(cart.discount):'';
+    renderCart();updateTotals();
+    if(changed)toast('Se respetan los precios del presupuesto ('+changed+' difieren del inventario actual)','warn');
+  };
+  if(!currentSession())cajaOpenModal(go);else go();
+}
+function qMarkSold(id,saleNumber){if(id)qSetStatus(id,'sold',{saleNumber:saleNumber})}
+
+/* ---------- Editor ---------- */
+let QT=null;
+function qBlank(){const c=company();return {id:null,number:null,date:ymd(new Date()),days:c.days||7,cname:'',cdoc:'',cphone:'',caddr:'',cloc:'',cprov:'',items:[],bonif:0,pay:'',delay:'',note:'',status:'pending'}}
+function qEdit(q){
+  if(!can('sell')){toast('Tu rol en esta ferretería no permite crear presupuestos','err');return}
+  QT=q||qBlank();
+  const fld=(k,l,ph)=>'<label class="f">'+l+'<input data-q="'+k+'" value="'+esc(QT[k])+'" placeholder="'+(ph||'')+'"></label>';
+  $('#modalRoot').innerHTML='<div class="overlay"><div class="modal big" id="pos"><div class="mh"><h3>'+(QT.id?'Editar presupuesto '+qNum(QT):'Nuevo presupuesto')+'</h3><button type="button" class="x" data-qa="close" aria-label="Cerrar">'+ic('x',20)+'</button></div><div class="mb"><div class="posgrid"><div class="posL">'+
+    '<div class="search">'+ic('search',18)+'<input id="qq" placeholder="Buscar producto por nombre o código…" autocomplete="off"></div><div id="qRes"></div><div id="qCart" style="margin-top:12px"></div></div>'+
+    '<div class="posR"><div class="fgrid">'+fld('cname','Cliente','Consumidor final')+fld('cdoc','CUIT / DNI')+fld('cphone','Teléfono / WhatsApp')+fld('caddr','Domicilio')+fld('cloc','Localidad')+fld('cprov','Provincia')+
+    '<label class="f">Validez (días)<input data-q="days" inputmode="numeric" value="'+esc(QT.days)+'"></label><label class="f">Bonificación %<input data-q="bonif" inputmode="decimal" value="'+(QT.bonif?inNum(QT.bonif):'')+'" placeholder="0"></label>'+
+    fld('pay','Condiciones de pago')+fld('delay','Demora / entrega')+'<label class="f full">Observaciones<input data-q="note" value="'+esc(QT.note)+'"></label></div>'+
+    '<div class="tots"><div><span class="muted">Subtotal</span><b id="qSub">$0</b></div><div><span class="muted">Bonificación</span><b id="qBon">$0</b></div><div class="grand"><span>Total</span><b id="qTot">$0</b></div></div></div></div></div>'+
+    '<div class="mf"><button type="button" class="btn ghost" data-qa="close">Cancelar</button><button type="button" class="btn primary" data-qa="save">'+ic('check',17)+'Guardar presupuesto</button></div></div></div>';
+  qRenderCart();qUpdate();
+  setTimeout(()=>{const x=$('#qq');if(x)x.focus()},30);
+}
+function qRenderRes(){
+  const q=norm($('#qq').value),box=$('#qRes');
+  if(!q){box.innerHTML='';return}
+  const list=S.products.filter(p=>p.active!==false&&q.split(' ').every(w=>norm([p.name,p.sku,p.brand].join(' ')).indexOf(w)>-1)).slice(0,8);
+  box.innerHTML=list.length?'<div class="res">'+list.map(p=>'<div class="rrow" data-qa="add" data-id="'+esc(p.id)+'">'+thumb(p,36)+'<div class="grow"><div class="pname">'+esc(p.name)+'</div><div class="small muted">'+esc(p.sku)+' · stock '+fstock(p)+'</div></div><b>'+fm(p.price||0)+'</b></div>').join('')+'</div>':'<div class="small muted" style="padding:8px">Sin resultados.</div>';
+}
+function qAdd(id){
+  const p=prod(id);if(!p||!QT)return;
+  const ex=QT.items.find(i=>i.pid===id);
+  if(ex)ex.qty=round2(ex.qty+1);else QT.items.push({pid:id,sku:p.sku||'',name:p.name,unit:p.unit,qty:1,price:p.price||0,disc:0});
+  if(!p.price)toast('“'+p.name+'” no tiene precio cargado: completalo en el presupuesto','warn');
+  const x=$('#qq');x.value='';$('#qRes').innerHTML='';x.focus();
+  qRenderCart();qUpdate();
+}
+function qRenderCart(){
+  const box=$('#qCart');if(!box)return;
+  if(!QT.items.length){box.innerHTML='<div class="empty small" style="padding:18px">Buscá y agregá productos de tu inventario al presupuesto.</div>';return}
+  box.innerHTML='<table class="tbl"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio unit.</th><th>Desc. %</th><th class="num">Importe</th><th></th></tr></thead><tbody>'+
+  QT.items.map((it,i)=>'<tr><td class="first"><div class="pname">'+esc(it.name)+'</div><div class="small muted">'+esc(it.sku)+'</div></td>'+
+    '<td data-label="Cant."><input class="cartq" data-q="qty" data-i="'+i+'" inputmode="decimal" autocomplete="off" value="'+inNum(it.qty)+'"></td>'+
+    '<td data-label="Precio"><input class="cartp" data-q="price" data-i="'+i+'" inputmode="decimal" autocomplete="off" value="'+inNum(it.price)+'"></td>'+
+    '<td data-label="Desc. %"><input class="cartq" data-q="disc" data-i="'+i+'" inputmode="decimal" autocomplete="off" value="'+(it.disc?inNum(it.disc):'')+'" placeholder="0"></td>'+
+    '<td data-label="Importe" class="num"><b id="qLine'+i+'">'+fm(qItemTotal(it))+'</b></td>'+
+    '<td><button type="button" class="btn sm icon danger" data-qa="rm" data-i="'+i+'" aria-label="Quitar">'+ic('x',15)+'</button></td></tr>').join('')+'</tbody></table>';
+}
+function qUpdate(){
+  if(!QT||!$('#qTot'))return;
+  const t=qTotals(QT);
+  $('#qSub').textContent=fm(t.sub);$('#qBon').textContent=t.bon?'−'+fm(t.bon):fm(0);$('#qTot').textContent=fm(t.total);
+  QT.items.forEach((it,i)=>{const e=$('#qLine'+i);if(e)e.textContent=fm(qItemTotal(it))});
+}
+function qInput(t){
+  const k=t.getAttribute('data-q'),i=parseInt(t.getAttribute('data-i'),10);
+  if(k==='qty')QT.items[i].qty=qtyNum(t.value,QT.items[i].unit);
+  else if(k==='price')QT.items[i].price=num(t.value);
+  else if(k==='disc')QT.items[i].disc=Math.min(100,Math.max(0,num(t.value)));
+  else if(k==='bonif')QT.bonif=num(t.value);
+  else if(k==='days')QT.days=Math.max(0,Math.round(num(t.value)));
+  else QT[k]=t.value;
+  qUpdate();
+}
+function qSave(){
+  if(!QT.items.length){toast('Agregá al menos un producto','err');return}
+  if(QT.items.some(i=>!(i.qty>0))){toast('Revisá las cantidades','err');return}
+  const a=qAll();let id=QT.id;
+  if(id){const k=a.findIndex(x=>x.id===id);if(k<0){toast('El presupuesto ya no existe','err');return}a[k]=Object.assign({},QT)}
+  else{
+    let n=parseInt(lsGet(QNK+STORE)||'0',10)||0;n=Math.max(n,a.reduce((m,x)=>Math.max(m,x.number||0),0))+1;
+    id=uid();QT.id=id;QT.number=n;QT.createdAt=new Date().toISOString();QT.by=USER?USER.email:'';a.push(Object.assign({},QT));lsSet(QNK+STORE,String(n));
+  }
+  if(!qWrite(a))return;
+  QT=null;ui.tab='presupuestos';render();toast('Presupuesto guardado');qView(id);
+}
+function qClose(){
+  if(QT&&QT.items.length&&!confirm('¿Descartar los cambios de este presupuesto?'))return;
+  QT=null;closeModal();
+}
+
+/* ---------- Datos del negocio y logo ---------- */
+let coLogo='';
+function coModal(){
+  if(!can('catalog')){toast('Solo el dueño o un encargado puede cambiar los datos del negocio','err');return}
+  const c=company();coLogo=c.logo||'';
+  const f=(k,l,ph,full)=>'<label class="f'+(full?' full':'')+'">'+l+'<input name="'+k+'" value="'+esc(c[k]==null?'':c[k])+'" placeholder="'+(ph||'')+'"></label>';
+  openModal('Datos del negocio y logo',
+    '<p class="muted small" style="margin-top:0">Estos datos aparecen en el encabezado de los presupuestos. Todo es opcional.</p>'+
+    '<div class="sec" style="margin-top:0"><h4>Logo</h4><div class="row"><div id="coPrev" style="min-width:120px;min-height:60px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:6px"></div>'+
+    '<button type="button" class="btn" id="coPick">'+ic('upload',16)+'Elegir imagen</button><button type="button" class="btn danger" id="coDel">Quitar</button><input type="file" id="coFile" accept="image/*" class="hide"></div></div>'+
+    '<div class="fgrid sec">'+f('name','Nombre comercial','',false)+f('razon','Razón social')+f('cuit','CUIT','30-12345678-9')+f('iva','Condición frente al IVA','Responsable Inscripto / Monotributo')+f('iibb','Ingresos Brutos')+f('inicio','Inicio de actividades','01/01/2020')+
+    f('addr','Domicilio','',true)+f('loc','Localidad')+f('cp','Código postal')+f('prov','Provincia')+f('tel','Teléfono')+f('mail','Email')+f('days','Validez por defecto (días)','7')+
+    '<label class="f full">Leyendas al pie del presupuesto<textarea name="legend" rows="4" style="border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical">'+esc(c.legend)+'</textarea></label></div>',
+    async fd=>{
+      const o={logo:coLogo};['name','razon','cuit','iva','iibb','inicio','addr','loc','cp','prov','tel','mail','legend'].forEach(k=>{o[k]=(fd[k]||'').trim()});
+      o.days=Math.max(1,Math.round(num(fd.days))||7);
+      if(!lsTry(CK+STORE,JSON.stringify(o)))return false;
+      toast('Datos del negocio guardados');
+    },'Guardar');
+  const draw=()=>{$('#coPrev').innerHTML=coLogo?'<img src="'+coLogo+'" alt="Logo" style="max-height:70px;max-width:220px">':'<span class="muted small">Sin logo</span>'};draw();
+  $('#coPick').addEventListener('click',()=>$('#coFile').click());
+  $('#coDel').addEventListener('click',()=>{coLogo='';draw()});
+  $('#coFile').addEventListener('change',function(){
+    const file=this.files&&this.files[0];this.value='';if(!file)return;
+    if(!/^image\//.test(file.type)){toast('Elegí un archivo de imagen (PNG o JPG)','err');return}
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{
+      const sc=Math.min(1,600/Math.max(img.width,1),300/Math.max(img.height,1)),cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);
+      let d=cv.toDataURL('image/png');
+      if(d.length>300000){const c2=document.createElement('canvas');c2.width=cv.width;c2.height=cv.height;const x=c2.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(cv,0,0);d=c2.toDataURL('image/jpeg',.85)}
+      coLogo=d;draw();
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);toast('No se pudo leer esa imagen','err')};
+    img.src=url;
+  });
+}
+function coCard(){
+  const c=company();
+  return '<div class="card"><div class="h3">Presupuestos: logo y datos fiscales</div><p class="muted small" style="margin-top:0">Cargá el logo, el CUIT, el domicilio y demás datos que querés que aparezcan en los presupuestos de <b>'+esc(storeName())+'</b>.'+(c.cuit||c.logo?'':' Todavía no cargaste nada.')+'</p>'+
+  '<div class="row"><button class="btn" data-qa="co">'+ic('sliders',16)+'Editar datos del negocio y logo</button></div></div><div class="spacer"></div>';
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-qa]');if(!t)return;
+  const a=t.getAttribute('data-qa'),id=t.getAttribute('data-id');
+  switch(a){
+    case 'new': qEdit();break;
+    case 'co': coModal();break;
+    case 'view': qView(id);break;
+    case 'print': qPrint(id);break;
+    case 'wa': qWa(id);break;
+    case 'copy': {const q=qGet(id);if(q)copyText(qText(q))}break;
+    case 'edit': {const q=qGet(id);if(q)qEdit(JSON.parse(JSON.stringify(q)))}break;
+    case 'dup': qDup(id);break;
+    case 'void': qVoid(id);break;
+    case 'sell': qToSale(id);break;
+    case 'add': qAdd(id);break;
+    case 'rm': QT.items.splice(parseInt(t.getAttribute('data-i'),10),1);qRenderCart();qUpdate();break;
+    case 'save': qSave();break;
+    case 'close': qClose();break;
+  }
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='qq')qRenderRes();
+  else if(t.id==='qfq'){ui.qfq=t.value;renderQRows()}
+  else if(t.getAttribute&&t.getAttribute('data-q')!=null&&QT)qInput(t);
+});
+document.addEventListener('change',e=>{if(e.target.id==='qfs'){ui.qfs=e.target.value;renderQRows()}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target&&e.target.id==='qq'){
+    e.preventDefault();const v=norm(e.target.value);if(!v)return;
+    const exact=S.products.find(p=>p.active!==false&&p.sku&&norm(p.sku)===v);
+    if(exact){qAdd(exact.id);return}
+    const first=$('#qRes .rrow');if(first)qAdd(first.getAttribute('data-id'));
+  }
+});
+
 
 boot();
 })();
